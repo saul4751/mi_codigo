@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Academia Red Local - Explorador Inteligente</title>
+    <style>
+        :root { 
+            --primary: #1a73e8; 
+            --secondary: #6c5ce7; 
+            --bg: #f8f9fa; 
+            --card: #ffffff; 
+            --text: #202124;
+            --nav-height: 60px;
+        }
+        body { font-family: 'Segoe UI', Roboto, Arial, sans-serif; background-color: var(--bg); margin: 0; padding: 0; color: var(--text); }
+        
+        /* Navegacion Superior */
+        .navbar { 
+            position: fixed; top: 0; left: 0; width: 100%; height: var(--nav-height); 
+            background: var(--primary); color: white; display: flex; align-items: center; 
+            padding: 0 20px; z-index: 1000; box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        .nav-container { display: flex; gap: 20px; list-style: none; margin: 0; padding: 0; }
+        .nav-item { position: relative; padding: 20px 0; cursor: pointer; font-weight: 600; }
+        
+        /* Menu Desplegable Superior */
+        .dropdown { 
+            position: absolute; top: 100%; left: 0; background: white; color: var(--text); 
+            min-width: 200px; box-shadow: 0 8px 16px rgba(0,0,0,0.1); border-radius: 0 0 8px 8px;
+            display: none; flex-direction: column; overflow: hidden;
+        }
+        .nav-item:hover .dropdown { display: flex; }
+        .dropdown-item { 
+            padding: 12px 20px; transition: 0.2s; font-size: 14px; border-bottom: 1px solid #f1f1f1;
+        }
+        .dropdown-item:hover { background: #f1f3f4; color: var(--primary); }
+
+        /* Contenido Principal */
+        .main-content { margin-top: calc(var(--nav-height) + 20px); padding: 20px; max-width: 1200px; margin-left: auto; margin-right: auto; }
+        
+        /* Seccion Administracion */
+        .admin-section { background: white; border-radius: 12px; padding: 20px; margin-bottom: 30px; box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+        .admin-header { display: flex; justify-content: space-between; align-items: center; cursor: pointer; }
+        .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-top: 20px; }
+        
+        /* Sistema de Carpetas y Exploracion */
+        .folder-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 20px; margin-top: 20px; }
+        .folder-card { 
+            background: white; padding: 20px; border-radius: 12px; text-align: center; 
+            cursor: pointer; transition: 0.3s; border: 1px solid #e0e0e0;
+            display: flex; flex-direction: column; align-items: center; gap: 10px;
+        }
+        .folder-card:hover { transform: translateY(-5px); box-shadow: 0 10px 20px rgba(0,0,0,0.05); border-color: var(--primary); }
+        .folder-icon { font-size: 40px; color: #fbbc05; }
+        .folder-name { font-weight: bold; color: var(--text); }
+        .folder-count { font-size: 12px; color: #666; }
+
+        /* Tarjetas de Ejercicio */
+        .item-card { 
+            background: white; border-radius: 12px; padding: 20px; margin-bottom: 15px;
+            display: grid; grid-template-columns: 150px 1fr auto; gap: 20px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1); align-items: center;
+        }
+        .thumb-box { width: 100%; height: 100px; border-radius: 8px; overflow: hidden; background: #eee; cursor: pointer; }
+        .thumb-box img { width: 100%; height: 100%; object-fit: cover; }
+        
+        /* Botones */
+        .btn { border: none; border-radius: 6px; padding: 10px 16px; font-weight: bold; cursor: pointer; transition: 0.2s; display: inline-flex; align-items: center; gap: 5px; }
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-sec { background: var(--secondary); color: white; }
+        .btn-danger { background: #d93025; color: white; }
+        .btn-sm { padding: 6px 12px; font-size: 11px; }
+
+        /* Navegacion de Ruta (Breadcrumbs) */
+        .breadcrumbs { margin-bottom: 20px; font-size: 14px; color: #666; display: flex; align-items: center; gap: 8px; }
+        .breadcrumb-link { color: var(--primary); cursor: pointer; font-weight: bold; }
+        .breadcrumb-link:hover { text-decoration: underline; }
+
+        /* Modales */
+        #modal-visor, #modal-update { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.9); z-index: 2000; justify-content: center; align-items: center; }
+        .modal-body { background: white; padding: 30px; border-radius: 15px; width: 90%; max-width: 500px; position: relative; }
+        
+        input, select { padding: 10px; border: 1px solid #dadce0; border-radius: 6px; width: 100%; box-sizing: border-box; }
+        .hidden { display: none; }
+    </style>
+</head>
+<body>
+
+<nav class="navbar">
+    <div style="font-weight: 800; margin-right: 40px; font-size: 20px;">ACADEMIA RED</div>
+    <ul class="nav-container" id="nav-menu"></ul>
+</nav>
+
+<div class="main-content">
+    
+    <!-- Seccion de Administracion -->
+    <div class="admin-section">
+        <div class="admin-header" onclick="toggleForm()">
+            <h2 style="margin:0; font-size: 18px;">+ Crear Nuevo Ejercicio</h2>
+            <span id="form-arrow">&#9660;</span>
+        </div>
+        <div id="form-container" class="hidden">
+            <div class="form-grid">
+                <div style="grid-column: 1 / -1">
+                    <label>T&iacute;tulo del Ejercicio</label>
+                    <input type="text" id="titulo" placeholder="Ej: Sumas de Fracciones">
+                </div>
+                <div>
+                    <label>Categor&iacute;a (Memoria Activa)</label>
+                    <input type="text" id="categoria" list="cat-memory" placeholder="Escribe o selecciona...">
+                    <datalist id="cat-memory"></datalist>
+                </div>
+                <div>
+                    <label>Subcategor&iacute;a (Memoria Activa)</label>
+                    <input type="text" id="subcategoria" list="subcat-memory" placeholder="Escribe o selecciona...">
+                    <datalist id="subcat-memory"></datalist>
+                </div>
+                <div>
+                    <label>Link Externo</label>
+                    <input type="url" id="link_web" placeholder="https://...">
+                </div>
+                <div><label>Fotos</label><input type="file" id="in_imgs" multiple accept="image/*"></div>
+                <div><label>Videos</label><input type="file" id="in_vids" multiple accept="video/*"></div>
+                <div><label>Documentos</label><input type="file" id="in_docs" multiple accept=".pdf,.doc"></div>
+            </div>
+            <button class="btn btn-primary" style="width:100%; margin-top:20px;" onclick="guardar()">Guardar Ejercicio</button>
+        </div>
+    </div>
+
+    <!-- Navegacion Breadcrumbs -->
+    <div class="breadcrumbs" id="path-nav">
+        <span class="breadcrumb-link" onclick="explorarRaiz()">Inicio</span>
+    </div>
+
+    <!-- Area de Exploracion Dinamica -->
+    <div id="explorer-view">
+        <div class="folder-grid" id="folder-container"></div>
+    </div>
+</div>
+
+<!-- Modales -->
+<div id="modal-visor" onclick="cerrarVisor()">
+    <div id="visor-content" style="max-width: 90%; max-height: 80%; display: flex; flex-direction: column; align-items: center;"></div>
+</div>
+
+<div id="modal-update">
+    <div class="modal-body">
+        <h3>A&ntilde;adir archivos a: <span id="up-name"></span></h3>
+        <input type="file" id="up_imgs" multiple accept="image/*" style="margin-top:10px">
+        <input type="file" id="up_vids" multiple accept="video/*" style="margin-top:10px">
+        <input type="file" id="up_docs" multiple accept=".pdf,.doc" style="margin-top:10px">
+        <div style="margin-top:20px; display:flex; gap:10px;">
+            <button class="btn btn-sec" onclick="ejecutarUpdate()">Aceptar</button>
+            <button class="btn" onclick="document.getElementById('modal-update').style.display='none'">Cancelar</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    let db;
+    const DB_NAME = "AcademiaInteligente_V9";
+    const STORE = "ejercicios";
+    let updateId = null;
+    let currentPath = { cat: null, sub: null };
+
+    // Inicializar DB e Interfaz
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = (e) => {
+        db = e.target.result;
+        db.createObjectStore(STORE, { keyPath: "id" });
+    };
+    req.onsuccess = (e) => {
+        db = e.target.result;
+        actualizarMemoria();
+        explorarRaiz();
+    };
+
+    function toggleForm() {
+        const f = document.getElementById('form-container');
+        f.classList.toggle('hidden');
+        document.getElementById('form-arrow').innerHTML = f.classList.contains('hidden') ? '&#9660;' : '&#9650;';
+    }
+
+    // MEMORIA DE CATEGORIAS
+    function actualizarMemoria() {
+        db.transaction(STORE).objectStore(STORE).getAll().onsuccess = (e) => {
+            const data = e.target.result;
+            const cats = new Set();
+            const subs = new Set();
+            const tree = {};
+
+            data.forEach(item => {
+                cats.add(item.categoria);
+                subs.add(item.subcategoria);
+                if(!tree[item.categoria]) tree[item.categoria] = new Set();
+                tree[item.categoria].add(item.subcategoria);
+            });
+
+            // Llenar datalists del formulario
+            document.getElementById('cat-memory').innerHTML = Array.from(cats).map(c => `<option value="${c}">`).join('');
+            document.getElementById('subcat-memory').innerHTML = Array.from(subs).map(s => `<option value="${s}">`).join('');
+
+            // Actualizar menu superior
+            const menu = document.getElementById('nav-menu');
+            menu.innerHTML = `<li class="nav-item" onclick="explorarRaiz()">INICIO</li>`;
+            Object.keys(tree).sort().forEach(cat => {
+                const li = document.createElement('li');
+                li.className = 'nav-item';
+                li.innerHTML = `${cat.toUpperCase()} <div class="dropdown"></div>`;
+                const drop = li.querySelector('.dropdown');
+                Array.from(tree[cat]).sort().forEach(sub => {
+                    const dItem = document.createElement('div');
+                    dItem.className = 'dropdown-item';
+                    dItem.innerText = sub;
+                    dItem.onclick = (ev) => { ev.stopPropagation(); explorarSubcategoria(cat, sub); };
+                    drop.appendChild(dItem);
+                });
+                menu.appendChild(li);
+            });
+        };
+    }
+
+    // EXPLORADOR DINAMICO
+    function explorarRaiz() {
+        currentPath = { cat: null, sub: null };
+        actualizarBreadcrumbs();
+        const container = document.getElementById('folder-container');
+        container.innerHTML = '';
+        
+        db.transaction(STORE).objectStore(STORE).getAll().onsuccess = (e) => {
+            const data = e.target.result;
+            const groups = data.reduce((acc, item) => {
+                acc[item.categoria] = (acc[item.categoria] || 0) + 1;
+                return acc;
+            }, {});
+
+            Object.keys(groups).sort().forEach(cat => {
+                const folder = crearCarpeta(cat, `${groups[cat]} ejercicios`, () => explorarCategoria(cat));
+                container.appendChild(folder);
+            });
+        };
+    }
+
+    function explorarCategoria(cat) {
+        currentPath = { cat: cat, sub: null };
+        actualizarBreadcrumbs();
+        const container = document.getElementById('folder-container');
+        container.innerHTML = '';
+
+        db.transaction(STORE).objectStore(STORE).getAll().onsuccess = (e) => {
+            const data = e.target.result.filter(i => i.categoria === cat);
+            const subGroups = data.reduce((acc, item) => {
+                acc[item.subcategoria] = (acc[item.subcategoria] || 0) + 1;
+                return acc;
+            }, {});
+
+            Object.keys(subGroups).sort().forEach(sub => {
+                const folder = crearCarpeta(sub, `${subGroups[sub]} ejercicios`, () => explorarSubcategoria(cat, sub), "#6c5ce7");
+                container.appendChild(folder);
+            });
+        };
+    }
+
+    function explorarSubcategoria(cat, sub) {
+        currentPath = { cat: cat, sub: sub };
+        actualizarBreadcrumbs();
+        const container = document.getElementById('folder-container');
+        container.innerHTML = ''; // Limpiamos grid de carpetas
+
+        db.transaction(STORE).objectStore(STORE).getAll().onsuccess = (e) => {
+            const data = e.target.result.filter(i => i.categoria === cat && i.subcategoria === sub);
+            const listView = document.createElement('div');
+            listView.style.gridColumn = "1 / -1";
+            
+            data.sort((a,b) => b.id - a.id).forEach(item => {
+                const card = document.createElement('div');
+                card.className = 'item-card';
+                const thumb = item.imgs.length ? item.imgs[0].data : 'https://via.placeholder.com/150x100?text=SIN+FOTO';
+                
+                card.innerHTML = `
+                    <div class="thumb-box" onclick="verMedia(${item.id}, 0)">
+                        <img src="${thumb}">
+                    </div>
+                    <div>
+                        <strong style="font-size:16px; color:var(--primary)">${item.titulo}</strong>
+                        <div style="font-size:11px; color:#999">Fecha: ${item.fecha}</div>
+                        <div style="margin-top:10px; display:flex; gap:5px; flex-wrap:wrap;">
+                            ${item.link ? `<button class="btn btn-sm" onclick="window.open('${item.link}')">Web</button>` : ''}
+                            ${item.vids.map((v, i) => `<button class="btn btn-sm btn-sec" onclick="verVideo(${item.id}, ${i})">V${i+1}</button>`).join('')}
+                            ${item.docs.map((d, i) => `<button class="btn btn-sm btn-primary" onclick="bajarDoc(${item.id}, ${i})">PDF ${i+1}</button>`).join('')}
+                        </div>
+                    </div>
+                    <div style="display:flex; flex-direction:column; gap:5px">
+                        <button class="btn btn-sm btn-sec" onclick="abrirUpdate(${item.id}, '${item.titulo}')">+ Archivos</button>
+                        <button class="btn btn-sm btn-danger" onclick="borrar(${item.id})">Borrar</button>
+                    </div>
+                `;
+                listView.appendChild(card);
+            });
+            container.appendChild(listView);
+        };
+    }
+
+    function crearCarpeta(nombre, detalle, accion, color = "#fbbc05") {
+        const div = document.createElement('div');
+        div.className = 'folder-card';
+        div.onclick = accion;
+        div.innerHTML = `
+            <div class="folder-icon" style="color:${color}">&#128193;</div>
+            <div class="folder-name">${nombre}</div>
+            <div class="folder-count">${detalle}</div>
+        `;
+        return div;
+    }
+
+    function actualizarBreadcrumbs() {
+        const nav = document.getElementById('path-nav');
+        nav.innerHTML = `<span class="breadcrumb-link" onclick="explorarRaiz()">Inicio</span>`;
+        if(currentPath.cat) {
+            nav.innerHTML += ` / <span class="breadcrumb-link" onclick="explorarCategoria('${currentPath.cat}')">${currentPath.cat}</span>`;
+        }
+        if(currentPath.sub) {
+            nav.innerHTML += ` / <span>${currentPath.sub}</span>`;
+        }
+    }
+
+    // FUNCIONALIDAD CORE (Guardar, Borrar, Multimedia)
+    async function procesar(input) {
+        return Promise.all(Array.from(input.files).map(file => {
+            return new Promise(res => {
+                const r = new FileReader();
+                r.onload = (e) => res({ data: e.target.result, name: encodeURIComponent(file.name), type: file.type });
+                r.readAsDataURL(file);
+            });
+        }));
+    }
+
+    async function guardar() {
+        const titulo = document.getElementById('titulo').value;
+        const categoria = document.getElementById('categoria').value || "Otros";
+        const subcategoria = document.getElementById('subcategoria').value || "General";
+        if(!titulo) return alert("El título es obligatorio");
+
+        const data = {
+            id: Date.now(),
+            titulo, categoria, subcategoria,
+            link: document.getElementById('link_web').value,
+            imgs: await procesar(document.getElementById('in_imgs')),
+            vids: await procesar(document.getElementById('in_vids')),
+            docs: await procesar(document.getElementById('in_docs')),
+            fecha: new Date().toLocaleDateString()
+        };
+
+        const tx = db.transaction(STORE, "readwrite");
+        tx.objectStore(STORE).add(data);
+        tx.oncomplete = () => {
+            ['titulo','categoria','subcategoria','link_web','in_imgs','in_vids','in_docs'].forEach(id => document.getElementById(id).value = '');
+            actualizarMemoria();
+            explorarRaiz();
+            toggleForm();
+        };
+    }
+
+    function verMedia(id, idx) {
+        db.transaction(STORE).objectStore(STORE).get(id).onsuccess = (e) => {
+            const item = e.target.result;
+            const content = document.getElementById('visor-content');
+            content.innerHTML = `<img src="${item.imgs[idx].data}" style="max-width:100%; border-radius:10px;">`;
+            document.getElementById('modal-visor').style.display = 'flex';
+        };
+    }
+
+    function verVideo(id, idx) {
+        db.transaction(STORE).objectStore(STORE).get(id).onsuccess = (e) => {
+            const item = e.target.result;
+            const content = document.getElementById('visor-content');
+            content.innerHTML = `<video controls autoplay style="width:100%; border-radius:10px;"><source src="${item.vids[idx].data}" type="${item.vids[idx].type}"></video>`;
+            document.getElementById('modal-visor').style.display = 'flex';
+        };
+    }
+
+    function bajarDoc(id, idx) {
+        db.transaction(STORE).objectStore(STORE).get(id).onsuccess = (e) => {
+            const doc = e.target.result.docs[idx];
+            const a = document.createElement('a'); a.href = doc.data;
+            a.download = decodeURIComponent(doc.name); a.click();
+        };
+    }
+
+    function borrar(id) {
+        if(confirm("\u00bfEliminar ejercicio?")) {
+            db.transaction(STORE, "readwrite").objectStore(STORE).delete(id).oncomplete = () => {
+                actualizarMemoria();
+                if(currentPath.sub) explorarSubcategoria(currentPath.cat, currentPath.sub);
+                else if(currentPath.cat) explorarCategoria(currentPath.cat);
+                else explorarRaiz();
+            }
+        }
+    }
+
+    function abrirUpdate(id, name) {
+        updateId = id;
+        document.getElementById('up-name').innerText = name;
+        document.getElementById('modal-update').style.display = 'flex';
+    }
+
+    async function ejecutarUpdate() {
+        const newImgs = await procesar(document.getElementById('up_imgs'));
+        const newVids = await procesar(document.getElementById('up_vids'));
+        const newDocs = await procesar(document.getElementById('up_docs'));
+        const tx = db.transaction(STORE, "readwrite");
+        const store = tx.objectStore(STORE);
+        store.get(updateId).onsuccess = (e) => {
+            const item = e.target.result;
+            item.imgs = [...item.imgs, ...newImgs];
+            item.vids = [...item.vids, ...newVids];
+            item.docs = [...item.docs, ...newDocs];
+            store.put(item);
+            tx.oncomplete = () => {
+                document.getElementById('modal-update').style.display = 'none';
+                explorarSubcategoria(item.categoria, item.subcategoria);
+                alert("Archivos añadidos");
+            };
+        };
+    }
+
+    function cerrarVisor() { document.getElementById('modal-visor').style.display = 'none'; }
+</script>
+
+</body>
+</html>
